@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var isPlaying by mutableStateOf(false)
     private var permissionGranted by mutableStateOf(false)
     private var searchQuery by mutableStateOf("")
+    private var favourites by mutableStateOf<Set<Long>>(emptySet())
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionGranted = granted
@@ -73,6 +76,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         connectPlaybackService()
+        favourites = getSharedPreferences("lucky_listener", MODE_PRIVATE)
+            .getStringSet("favourites", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
         permissionGranted = hasAudioPermission()
         if (permissionGranted) loadTracks()
         setContent {
@@ -84,7 +89,9 @@ class MainActivity : ComponentActivity() {
                         isPlaying = isPlaying,
                         permissionGranted = permissionGranted,
                         searchQuery = searchQuery,
+                        favourites = favourites,
                         onSearchChanged = { searchQuery = it },
+                        onToggleFavourite = { toggleFavourite(it) },
                         onRequestPermission = { requestAudioPermission() },
                         onTrackSelected = { playTrack(it) },
                         onTogglePlayback = { togglePlayback() },
@@ -171,6 +178,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun toggleFavourite(track: LocalTrack) {
+        favourites = if (track.id in favourites) favourites - track.id else favourites + track.id
+        getSharedPreferences("lucky_listener", MODE_PRIVATE).edit()
+            .putStringSet("favourites", favourites.map { it.toString() }.toSet()).apply()
+    }
+
     private fun togglePlayback() {
         player?.let { if (it.isPlaying) it.pause() else it.play() }
     }
@@ -201,7 +214,9 @@ private fun LuckyListenerScreen(
     isPlaying: Boolean,
     permissionGranted: Boolean,
     searchQuery: String,
+    favourites: Set<Long>,
     onSearchChanged: (String) -> Unit,
+    onToggleFavourite: (LocalTrack) -> Unit,
     onRequestPermission: () -> Unit,
     onTrackSelected: (LocalTrack) -> Unit,
     onTogglePlayback: () -> Unit,
@@ -244,6 +259,13 @@ private fun LuckyListenerScreen(
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(track.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(track.artist, color = Color(0xFFAAA9A4), style = MaterialTheme.typography.bodySmall)
+                                }
+                                IconButton(onClick = { onToggleFavourite(track) }) {
+                                    Icon(
+                                        if (track.id in favourites) Icons.Default.Star else Icons.Default.StarBorder,
+                                        contentDescription = if (track.id in favourites) "Remove favourite" else "Add favourite",
+                                        tint = Color(0xFFB8C6A2)
+                                    )
                                 }
                             }
                         }
