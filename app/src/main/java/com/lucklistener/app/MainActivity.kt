@@ -63,6 +63,8 @@ import androidx.lifecycle.lifecycleScope
 import com.lucklistener.app.data.LibraryDatabase
 import com.lucklistener.app.data.LibraryTrackEntity
 import com.lucklistener.app.data.ListeningHistoryEntity
+import com.lucklistener.app.data.PlaylistEntity
+import com.lucklistener.app.data.PlaylistTrackEntity
 import kotlinx.coroutines.launch
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -77,6 +79,8 @@ class MainActivity : ComponentActivity() {
     private var permissionGranted by mutableStateOf(false)
     private var searchQuery by mutableStateOf("")
     private var favourites by mutableStateOf<Set<Long>>(emptySet())
+    private var playlists by mutableStateOf<List<PlaylistEntity>>(emptyList())
+    private var recentHistory by mutableStateOf<List<ListeningHistoryEntity>>(emptyList())
     private val database by lazy { LibraryDatabase.getInstance(this) }
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -91,6 +95,8 @@ class MainActivity : ComponentActivity() {
             .getStringSet("favourites", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
         lifecycleScope.launch {
             favourites = database.libraryDao().getTracks().filter { it.isFavourite }.map { it.mediaId }.toSet()
+            playlists = database.libraryDao().getPlaylists()
+            recentHistory = database.libraryDao().getRecentHistory(8)
         }
         permissionGranted = hasAudioPermission()
         if (permissionGranted) loadTracks()
@@ -104,6 +110,8 @@ class MainActivity : ComponentActivity() {
                         permissionGranted = permissionGranted,
                         searchQuery = searchQuery,
                         favourites = favourites,
+                        playlists = playlists,
+                        recentHistory = recentHistory,
                         playbackController = player,
                         onSearchChanged = { searchQuery = it },
                         onToggleFavourite = { toggleFavourite(it) },
@@ -112,7 +120,9 @@ class MainActivity : ComponentActivity() {
                         onTogglePlayback = { togglePlayback() },
                         onNext = { skipNext() },
                         onPrevious = { skipPrevious() },
-                        onSeek = { player?.seekTo(it) }
+                        onSeek = { player?.seekTo(it) },
+                        onCreatePlaylist = { createPlaylist(it) },
+                        onAddCurrentToPlaylist = { addCurrentToPlaylist(it) }
                     )
                 }
             }
@@ -210,6 +220,22 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { database.libraryDao().setFavourite(track.id, track.id in favourites) }
     }
 
+    private fun createPlaylist(name: String) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        lifecycleScope.launch {
+            database.libraryDao().createPlaylist(PlaylistEntity(name = cleanName))
+            playlists = database.libraryDao().getPlaylists()
+        }
+    }
+
+    private fun addCurrentToPlaylist(playlistId: Long) {
+        val track = selectedTrack ?: return
+        lifecycleScope.launch {
+            database.libraryDao().addTrackToPlaylist(PlaylistTrackEntity(playlistId, track.id, 0))
+        }
+    }
+
     private fun togglePlayback() {
         player?.let { if (it.isPlaying) it.pause() else it.play() }
     }
@@ -242,7 +268,7 @@ private fun LuckyListenerScreen(
     searchQuery: String,
     favourites: Set<Long>,
     playbackController: MediaController?,
-    onSeek: (Long) -> Unit,
+    onSeek: (Long) -> Unit,\n    onCreatePlaylist: (String) -> Unit,\n    onAddCurrentToPlaylist: (Long) -> Unit,
     onSearchChanged: (String) -> Unit,
     onToggleFavourite: (LocalTrack) -> Unit,
     onRequestPermission: () -> Unit,
@@ -251,7 +277,7 @@ private fun LuckyListenerScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit
 ) {
-    var playbackPosition by remember { mutableLongStateOf(0L) }
+    var playlistName by remember { mutableStateOf("") }\n    var playbackPosition by remember { mutableLongStateOf(0L) }
     var playbackDuration by remember { mutableLongStateOf(0L) }
     LaunchedEffect(playbackController, selectedTrack) {
         while (true) {
@@ -268,7 +294,7 @@ private fun LuckyListenerScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp)) {
         Text("LuckyListener", color = Color(0xFFF5F2EA), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Your next favourite song is waiting.", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 24.dp))
-        Text("YOUR LIBRARY", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text("YOUR LIBRARY", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)\n        Row(verticalAlignment = Alignment.CenterVertically) {\n            OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("New playlist") })\n            Button(onClick = { onCreatePlaylist(playlistName); playlistName = "" }, enabled = playlistName.isNotBlank(), modifier = Modifier.padding(start = 8.dp)) { Text("Create") }\n        }\n        playlists.forEach { playlist ->\n            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {\n                Text(playlist.name, color = Color.White, modifier = Modifier.weight(1f))\n                Text("${playlist.playlistId}", color = Color(0xFFAAA9A4), style = MaterialTheme.typography.labelSmall)\n                Button(onClick = { onAddCurrentToPlaylist(playlist.playlistId) }, enabled = selectedTrack != null) { Text("Add current") }\n            }\n        }
         when {
             !permissionGranted -> {
                 Spacer(Modifier.padding(top = 20.dp))
@@ -310,7 +336,7 @@ private fun LuckyListenerScreen(
                 }
             }
         }
-        selectedTrack?.let { track ->
+        if (recentHistory.isNotEmpty()) {\n            Text("RECENTLY PLAYED", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))\n            recentHistory.take(4).forEach { entry ->\n                Text("${entry.title} · ${entry.artist}", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)\n            }\n        }\n        selectedTrack?.let { track ->
             Card(Modifier.fillMaxWidth().padding(top = 14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292D28))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text("NOW PLAYING", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelSmall)
