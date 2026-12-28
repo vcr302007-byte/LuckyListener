@@ -39,8 +39,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -90,13 +95,15 @@ class MainActivity : ComponentActivity() {
                         permissionGranted = permissionGranted,
                         searchQuery = searchQuery,
                         favourites = favourites,
+                        playbackController = player,
                         onSearchChanged = { searchQuery = it },
                         onToggleFavourite = { toggleFavourite(it) },
                         onRequestPermission = { requestAudioPermission() },
                         onTrackSelected = { playTrack(it) },
                         onTogglePlayback = { togglePlayback() },
                         onNext = { skipNext() },
-                        onPrevious = { skipPrevious() }
+                        onPrevious = { skipPrevious() },
+                        onSeek = { player?.seekTo(it) }
                     )
                 }
             }
@@ -223,7 +230,7 @@ private fun LuckyListenerScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit
 ) {
-    val filteredTracks = tracks.filter {
+    var playbackPosition by remember { mutableLongStateOf(0L) }\n    var playbackDuration by remember { mutableLongStateOf(0L) }\n    LaunchedEffect(playbackController, selectedTrack) {\n        while (true) {\n            playbackPosition = playbackController?.currentPosition?.coerceAtLeast(0L) ?: 0L\n            playbackDuration = playbackController?.duration?.takeIf { it > 0L } ?: 0L\n            delay(500)\n        }\n    }\n    val filteredTracks = tracks.filter {
         it.title.contains(searchQuery, ignoreCase = true) ||
             it.artist.contains(searchQuery, ignoreCase = true)
     }
