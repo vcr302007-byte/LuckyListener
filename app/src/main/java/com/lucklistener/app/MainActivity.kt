@@ -44,12 +44,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 
 private data class LocalTrack(val id: Long, val title: String, val artist: String, val uri: Uri)
 
 class MainActivity : ComponentActivity() {
-    private var player: ExoPlayer? = null
+    private var player: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
     private var tracks by mutableStateOf<List<LocalTrack>>(emptyList())
     private var selectedTrack by mutableStateOf<LocalTrack?>(null)
     private var isPlaying by mutableStateOf(false)
@@ -62,11 +65,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        player = ExoPlayer.Builder(this).build().also { exo ->
-            exo.addListener(object : androidx.media3.common.Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
-            })
-        }
+        connectPlaybackService()
         permissionGranted = hasAudioPermission()
         if (permissionGranted) loadTracks()
         setContent {
@@ -80,6 +79,21 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun connectPlaybackService() {
+        val token = SessionToken(this, android.content.ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
+            future.addListener({
+                runCatching { future.get() }.onSuccess { controller ->
+                    player = controller
+                    controller.addListener(object : androidx.media3.common.Player.Listener {
+                        override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                    })
+                    selectedTrack?.let { playTrack(it) }
+                }
+            }, ContextCompat.getMainExecutor(this))
         }
     }
 
@@ -124,8 +138,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        player?.release()
         player = null
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
         super.onDestroy()
     }
 }
