@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -391,7 +393,15 @@ private fun LuckyListenerScreen(
         createRecommendations(tracks, recentHistory, favourites)
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF0D1112), Color(0xFF1B2825), Color(0xFF101114))
+                )
+            )
+            .padding(horizontal = 20.dp, vertical = 28.dp)
+    ) {
         Text("LuckyListener", color = Color(0xFFF5F2EA), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Your next favourite song is waiting.", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 24.dp))
         Text("YOUR LIBRARY", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -446,7 +456,11 @@ private fun LuckyListenerScreen(
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(filteredTracks, key = { it.id }) { track ->
                             Row(
-                                Modifier.fillMaxWidth().background(Color(0xFF1C1E22), RoundedCornerShape(14.dp)).clickable { onTrackSelected(track) }.padding(14.dp),
+                                Modifier.fillMaxWidth()
+                                    .background(Color(0xFF27302D).copy(alpha = 0.62f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
+                                    .clickable { onTrackSelected(track) }
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color(0xFFB8C6A2))
@@ -489,7 +503,12 @@ private fun LuckyListenerScreen(
             }
         }
         selectedTrack?.let { track ->
-            Card(Modifier.fillMaxWidth().padding(top = 14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292D28))) {
+            Card(
+                Modifier.fillMaxWidth().padding(top = 14.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp)),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF293630).copy(alpha = 0.82f))
+            ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text("NOW PLAYING", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelSmall)
                     Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
