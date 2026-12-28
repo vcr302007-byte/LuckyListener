@@ -51,7 +51,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-    applicationId = "re.muwmix.yumaplayer"
+    applicationId = "com.vcr302007.luckylistener"
         minSdk = 26
         targetSdk = 37
         versionCode = 10
