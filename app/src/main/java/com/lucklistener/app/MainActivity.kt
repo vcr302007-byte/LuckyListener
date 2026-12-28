@@ -91,6 +91,9 @@ class MainActivity : ComponentActivity() {
         if (granted) loadTracks()
     }
 
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         connectPlaybackService()
@@ -226,6 +229,11 @@ class MainActivity : ComponentActivity() {
 
     private fun playTrack(track: LocalTrack) {
         selectedTrack = track
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         val controller = player ?: return
         val index = tracks.indexOfFirst { it.id == track.id }
         if (index >= 0) {
