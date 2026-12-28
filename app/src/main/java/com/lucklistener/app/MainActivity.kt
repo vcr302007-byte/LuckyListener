@@ -2,6 +2,7 @@ package com.lucklistener.app
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -26,11 +27,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -44,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -57,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private var selectedTrack by mutableStateOf<LocalTrack?>(null)
     private var isPlaying by mutableStateOf(false)
     private var permissionGranted by mutableStateOf(false)
+    private var searchQuery by mutableStateOf("")
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionGranted = granted
@@ -72,10 +79,17 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = Color(0xFF101114)) {
                     LuckyListenerScreen(
-                        tracks, selectedTrack, isPlaying, permissionGranted,
+                        tracks = tracks,
+                        selectedTrack = selectedTrack,
+                        isPlaying = isPlaying,
+                        permissionGranted = permissionGranted,
+                        searchQuery = searchQuery,
+                        onSearchChanged = { searchQuery = it },
                         onRequestPermission = { requestAudioPermission() },
                         onTrackSelected = { playTrack(it) },
-                        onTogglePlayback = { togglePlayback() }
+                        onTogglePlayback = { togglePlayback() },
+                        onNext = { skipNext() },
+                        onPrevious = { skipPrevious() }
                     )
                 }
             }
@@ -83,15 +97,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun connectPlaybackService() {
-        val token = SessionToken(this, android.content.ComponentName(this, PlaybackService::class.java))
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
             future.addListener({
                 runCatching { future.get() }.onSuccess { controller ->
-                    player = controller
-                    controller.addListener(object : androidx.media3.common.Player.Listener {
-                        override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
-                    })
-                    selectedTrack?.let { playTrack(it) }
+                    if (isFinishing || isDestroyed) {
+                        controller.release()
+                    } else {
+                        player = controller
+                        controller.addListener(object : androidx.media3.common.Player.Listener {
+                            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                                selectedTrack = tracks.getOrNull(controller.currentMediaItemIndex)
+                            }
+                        })
+                        selectedTrack?.let { playTrack(it) }
+                    }
                 }
             }, ContextCompat.getMainExecutor(this))
         }
@@ -119,7 +140,8 @@ class MainActivity : ComponentActivity() {
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 result += LocalTrack(
-                    id, cursor.getString(titleColumn) ?: "Unknown title",
+                    id,
+                    cursor.getString(titleColumn) ?: "Unknown title",
                     cursor.getString(artistColumn)?.takeUnless { it == "<unknown>" } ?: "Unknown artist",
                     ContentUris.withAppendedId(collection, id)
                 )
@@ -128,13 +150,40 @@ class MainActivity : ComponentActivity() {
         tracks = result
     }
 
+    private fun mediaItem(track: LocalTrack): MediaItem = MediaItem.Builder()
+        .setUri(track.uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artist)
+                .build()
+        )
+        .build()
+
     private fun playTrack(track: LocalTrack) {
         selectedTrack = track
-        player?.apply { setMediaItem(MediaItem.fromUri(track.uri)); prepare(); play() }
+        val controller = player ?: return
+        val index = tracks.indexOfFirst { it.id == track.id }
+        if (index >= 0) {
+            controller.setMediaItems(tracks.map(::mediaItem), index, 0L)
+            controller.prepare()
+            controller.play()
+        }
     }
 
     private fun togglePlayback() {
         player?.let { if (it.isPlaying) it.pause() else it.play() }
+    }
+
+    private fun skipNext() {
+        player?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+    }
+
+    private fun skipPrevious() {
+        player?.let {
+            if (it.currentPosition > 3000L) it.seekTo(0)
+            else if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem()
+        }
     }
 
     override fun onDestroy() {
@@ -147,9 +196,23 @@ class MainActivity : ComponentActivity() {
 
 @androidx.compose.runtime.Composable
 private fun LuckyListenerScreen(
-    tracks: List<LocalTrack>, selectedTrack: LocalTrack?, isPlaying: Boolean, permissionGranted: Boolean,
-    onRequestPermission: () -> Unit, onTrackSelected: (LocalTrack) -> Unit, onTogglePlayback: () -> Unit
+    tracks: List<LocalTrack>,
+    selectedTrack: LocalTrack?,
+    isPlaying: Boolean,
+    permissionGranted: Boolean,
+    searchQuery: String,
+    onSearchChanged: (String) -> Unit,
+    onRequestPermission: () -> Unit,
+    onTrackSelected: (LocalTrack) -> Unit,
+    onTogglePlayback: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit
 ) {
+    val filteredTracks = tracks.filter {
+        it.title.contains(searchQuery, ignoreCase = true) ||
+            it.artist.contains(searchQuery, ignoreCase = true)
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp)) {
         Text("LuckyListener", color = Color(0xFFF5F2EA), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Your next favourite song is waiting.", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 24.dp))
@@ -160,17 +223,29 @@ private fun LuckyListenerScreen(
                 Text("Allow access to audio files to see music stored on this device.", color = Color.White)
                 Button(onClick = onRequestPermission, modifier = Modifier.padding(top = 12.dp)) { Text("Choose music access") }
             }
-            tracks.isEmpty() -> Text("No local songs found yet.", color = Color(0xFFB8B5AD), modifier = Modifier.padding(top = 20.dp))
-            else -> LazyColumn(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tracks, key = { it.id }) { track ->
-                    Row(
-                        Modifier.fillMaxWidth().background(Color(0xFF1C1E22), RoundedCornerShape(14.dp)).clickable { onTrackSelected(track) }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color(0xFFB8C6A2))
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(track.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, color = Color(0xFFAAA9A4), style = MaterialTheme.typography.bodySmall)
+            else -> {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChanged,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                    singleLine = true,
+                    label = { Text("Search songs or artists") }
+                )
+                if (filteredTracks.isEmpty()) {
+                    Text(if (tracks.isEmpty()) "No local songs found yet." else "No matching songs.", color = Color(0xFFB8B5AD), modifier = Modifier.padding(top = 20.dp))
+                } else {
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filteredTracks, key = { it.id }) { track ->
+                            Row(
+                                Modifier.fillMaxWidth().background(Color(0xFF1C1E22), RoundedCornerShape(14.dp)).clickable { onTrackSelected(track) }.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color(0xFFB8C6A2))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(track.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, color = Color(0xFFAAA9A4), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                     }
                 }
@@ -178,14 +253,16 @@ private fun LuckyListenerScreen(
         }
         selectedTrack?.let { track ->
             Card(Modifier.fillMaxWidth().padding(top = 14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292D28))) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("NOW PLAYING", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelSmall)
-                        Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(track.artist, color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Button(onClick = onTogglePlayback) {
-                        Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play")
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("NOW PLAYING", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelSmall)
+                    Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(track.artist, color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = Color.White) }
+                        IconButton(onClick = onTogglePlayback) {
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", tint = Color(0xFFB8C6A2))
+                        }
+                        IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = Color.White) }
                     }
                 }
             }
