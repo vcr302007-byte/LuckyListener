@@ -79,6 +79,9 @@ interface LibraryDao {
     @Query("SELECT * FROM playlist_tracks WHERE playlistId = :playlistId ORDER BY position")
     suspend fun getPlaylistTracks(playlistId: Long): List<PlaylistTrackEntity>
 
+    @Query("SELECT COUNT(*) FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun getPlaylistTrackCount(playlistId: Long): Int
+
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND mediaId = :mediaId")
     suspend fun removeTrackFromPlaylist(playlistId: Long, mediaId: Long)
 
