@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             favourites = database.libraryDao().getTracks().filter { it.isFavourite }.map { it.mediaId }.toSet()
             playlists = database.libraryDao().getPlaylists()
-            recentHistory = database.libraryDao().getRecentHistory(8)
+            recentHistory = database.libraryDao().getRecentHistory(100)
         }
         permissionGranted = hasAudioPermission()
         if (permissionGranted) loadTracks()
@@ -375,6 +375,9 @@ private fun LuckyListenerScreen(
         it.title.contains(searchQuery, ignoreCase = true) ||
             it.artist.contains(searchQuery, ignoreCase = true)
     }
+    val recommendations = remember(tracks, recentHistory, favourites) {
+        createRecommendations(tracks, recentHistory, favourites)
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp)) {
         Text("LuckyListener", color = Color(0xFFF5F2EA), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -458,6 +461,21 @@ private fun LuckyListenerScreen(
                 Text("${entry.title} · ${entry.artist}", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (recommendations.isNotEmpty()) {
+            Text("MADE FOR YOU", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+            recommendations.take(5).forEach { track ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onTrackSelected(track) }.padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color(0xFFB8C6A2))
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(track.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(track.artist, color = Color(0xFFAAA9A4), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         selectedTrack?.let { track ->
             Card(Modifier.fillMaxWidth().padding(top = 14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292D28))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -482,6 +500,39 @@ private fun LuckyListenerScreen(
             }
         }
     }
+}
+
+private fun createRecommendations(
+    tracks: List<LocalTrack>,
+    history: List<ListeningHistoryEntity>,
+    favourites: Set<Long>
+): List<LocalTrack> {
+    if (tracks.isEmpty()) return emptyList()
+    val playCounts = history.groupingBy { it.mediaId }.eachCount()
+    val artistAffinity = mutableMapOf<String, Double>()
+    history.forEachIndexed { index, entry ->
+        val recencyWeight = 1.0 - (index.toDouble() / history.size.coerceAtLeast(1))
+        artistAffinity[entry.artist] = (artistAffinity[entry.artist] ?: 0.0) + recencyWeight
+    }
+    val ranked = tracks
+        .filter { (playCounts[it.id] ?: 0) < 3 }
+        .map { track ->
+            val familiarityPenalty = (playCounts[track.id] ?: 0) * 2.5
+            val favouriteBoost = if (track.id in favourites) 1.5 else 0.0
+            val artistScore = (artistAffinity[track.artist] ?: 0.0) * 2.0
+            track to (artistScore + favouriteBoost - familiarityPenalty)
+        }
+        .sortedByDescending { it.second }
+        .map { it.first }
+    val diverse = mutableListOf<LocalTrack>()
+    val remaining = ranked.toMutableList()
+    while (remaining.isNotEmpty() && diverse.size < 12) {
+        val nextIndex = remaining.indexOfFirst { candidate ->
+            diverse.lastOrNull()?.artist != candidate.artist
+        }.takeIf { it >= 0 } ?: 0
+        diverse += remaining.removeAt(nextIndex)
+    }
+    return diverse
 }
 
 private fun formatTime(milliseconds: Long): String {
