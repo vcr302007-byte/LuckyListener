@@ -5,7 +5,7 @@ on:
     branches:
       - yuma-player-foundation
     paths:
-      - MIGRATE_YUMA_NOW
+      - BUILD_NOW
   workflow_dispatch:
 
 permissions:
@@ -25,38 +25,24 @@ jobs:
           ref: yuma-player-foundation
           fetch-depth: 0
 
-      - name: Import upstream YumaPlayer source
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/lucky-preserve/.github/workflows
-          cp MIGRATION_PLAN.md /tmp/lucky-preserve/
-          cp .github/workflows/import-yuma-foundation.yml /tmp/lucky-preserve/.github/workflows/
-          git clone --depth 1 https://github.com/MuwMx/YumaPlayer.git /tmp/yuma-player
-          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          rsync -a --exclude='.git/' --exclude='.github/' /tmp/yuma-player/ ./
-          cp /tmp/lucky-preserve/MIGRATION_PLAN.md .
-          mkdir -p .github/workflows
-          cp /tmp/lucky-preserve/.github/workflows/import-yuma-foundation.yml .github/workflows/
-          cat > LUCKYLISTENER_ATTRIBUTION.md <<'EOF'
-          # LuckyListener upstream attribution
+      - name: Confirm imported source
+        run: test -f settings.gradle.kts && test -f app/build.gradle.kts
 
-          LuckyListener's Android application foundation is being migrated from
-          [YumaPlayer](https://github.com/MuwMx/YumaPlayer), an upstream project
-          distributed under the GNU General Public License v3.0.
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
-          This repository retains the upstream license and source notices. Adapted
-          files must retain their original copyright and license headers. LuckyListener
-          modifications will be documented in Git history and marked in source where
-          appropriate. LuckyListener is an independent project and is not affiliated
-          with YumaPlayer, Spotify, YouTube, or Google.
-          EOF
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No upstream changes to import."
-            exit 0
-          fi
-          git commit -m "Import YumaPlayer Android foundation for LuckyListener"
-          git push origin HEAD:yuma-player-foundation
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build LuckyListener arm64 FOSS debug APK
+        run: ./gradlew :app:assembleFossMobileArm64Debug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuckyListener-arm64-debug
+          path: app/build/outputs/apk/foss/mobile/arm64/debug/*.apk
+          if-no-files-found: error
