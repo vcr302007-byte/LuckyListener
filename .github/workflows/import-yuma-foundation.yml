@@ -42,9 +42,14 @@ jobs:
       - name: Build LuckyListener arm64 FOSS debug APK
         run: ./gradlew :app:assembleFossMobileArm64Debug --stacktrace
 
+      - name: Locate generated APK
+        run: |
+          find app/build/outputs -type f -name '*.apk' -print
+          test -n "$(find app/build/outputs -type f -name '*.apk' -print -quit)"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: LuckyListener-arm64-debug
-          path: app/build/outputs/apk/foss/mobile/arm64/debug/*.apk
+          path: app/build/outputs/**/*.apk
           if-no-files-found: error
