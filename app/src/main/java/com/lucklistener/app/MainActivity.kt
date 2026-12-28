@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
                         onPlayPlaylist = { playPlaylist(it) },
                         onRenamePlaylist = { playlistId, name -> renamePlaylist(playlistId, name) },
                         onDeletePlaylist = { deletePlaylist(it) },
+                        onClearHistory = { clearListeningHistory() },
                         onRemovePlaylistTrack = { playlistId, mediaId -> removePlaylistTrack(playlistId, mediaId) }
                     )
                 }
@@ -315,6 +316,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun clearListeningHistory() {
+        lifecycleScope.launch {
+            database.libraryDao().clearHistory()
+            recentHistory = emptyList()
+        }
+    }
+
     private fun removePlaylistTrack(playlistId: Long, mediaId: Long) {
         lifecycleScope.launch {
             database.libraryDao().removeTrackFromPlaylist(playlistId, mediaId)
@@ -361,6 +369,7 @@ private fun LuckyListenerScreen(
     onPlayPlaylist: (Long) -> Unit,
     onRenamePlaylist: (Long, String) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
+    onClearHistory: () -> Unit,
     onRemovePlaylistTrack: (Long, Long) -> Unit,
     playbackController: MediaController?,
     onSeek: (Long) -> Unit,
@@ -482,7 +491,13 @@ private fun LuckyListenerScreen(
             }
         }
         if (recentHistory.isNotEmpty()) {
-            Text("RECENTLY PLAYED", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("RECENTLY PLAYED", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClearHistory) { Text("Clear history") }
+            }
             recentHistory.take(4).forEach { entry ->
                 Text("${entry.title} · ${entry.artist}", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)
             }
