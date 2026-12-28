@@ -249,7 +249,8 @@ class MainActivity : ComponentActivity() {
     private fun addCurrentToPlaylist(playlistId: Long) {
         val track = selectedTrack ?: return
         lifecycleScope.launch {
-            database.libraryDao().addTrackToPlaylist(PlaylistTrackEntity(playlistId, track.id, 0))
+            val position = database.libraryDao().getPlaylistTrackCount(playlistId)
+            database.libraryDao().addTrackToPlaylist(PlaylistTrackEntity(playlistId, track.id, position))
             if (selectedPlaylistId == playlistId) selectedPlaylistTracks = database.libraryDao().getPlaylistTracks(playlistId)
         }
     }
