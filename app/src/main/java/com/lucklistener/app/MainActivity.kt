@@ -69,7 +69,7 @@ import com.lucklistener.app.data.PlaylistTrackEntity
 import kotlinx.coroutines.launch
 import com.google.common.util.concurrent.ListenableFuture
 
-private data class LocalTrack(val id: Long, val title: String, val artist: String, val uri: Uri)
+private data class LocalTrack(val id: Long, val title: String, val artist: String, val uri: Uri, val artworkUri: Uri?)
 
 class MainActivity : ComponentActivity() {
     private var player: MediaController? = null
@@ -183,20 +183,24 @@ class MainActivity : ComponentActivity() {
 
     private fun loadTracks() {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST)
+        val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM_ID)
         val selection = MediaStore.Audio.Media.IS_MUSIC + " != 0"
         val result = mutableListOf<LocalTrack>()
         contentResolver.query(collection, projection, selection, null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 result += LocalTrack(
                     id,
                     cursor.getString(titleColumn) ?: "Unknown title",
                     cursor.getString(artistColumn)?.takeUnless { it == "<unknown>" } ?: "Unknown artist",
-                    ContentUris.withAppendedId(collection, id)
+                    ContentUris.withAppendedId(collection, id),
+                    cursor.getLong(albumColumn).takeIf { it > 0L }?.let {
+                        ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), it)
+                    }
                 )
             }
         }
@@ -215,6 +219,7 @@ class MainActivity : ComponentActivity() {
             MediaMetadata.Builder()
                 .setTitle(track.title)
                 .setArtist(track.artist)
+                .setArtworkUri(track.artworkUri)
                 .build()
         )
         .build()
