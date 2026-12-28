@@ -1,4 +1,4 @@
-name: Import YumaPlayer foundation
+name: Build LuckyListener Android
 
 on:
   push:
@@ -9,23 +9,22 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: yuma-foundation-import
+  group: luckylistener-android-build
   cancel-in-progress: false
 
 jobs:
-  import:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out LuckyListener migration branch
+      - name: Check out LuckyListener
         uses: actions/checkout@v4
         with:
           ref: yuma-player-foundation
-          fetch-depth: 0
 
-      - name: Confirm imported source
+      - name: Verify imported Android source
         run: test -f settings.gradle.kts && test -f app/build.gradle.kts
 
       - name: Set up Java
@@ -34,8 +33,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify Android SDK on runner
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -d "$ANDROID_HOME/platform-tools"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f
 
       - name: Build LuckyListener arm64 FOSS debug APK
         run: ./gradlew :app:assembleFossMobileArm64Debug --stacktrace
