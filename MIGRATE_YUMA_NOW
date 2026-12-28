@@ -1,1 +1,1 @@
-Import upstream YumaPlayer source into LuckyListener. Retry after fixing Git metadata preservation.
+Retry import. Exclude upstream GitHub workflow files due to token permission restrictions.
