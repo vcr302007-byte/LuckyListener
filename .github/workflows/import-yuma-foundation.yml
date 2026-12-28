@@ -34,7 +34,7 @@ jobs:
           cp .github/workflows/import-yuma-foundation.yml /tmp/lucky-preserve/.github/workflows/
           git clone --depth 1 https://github.com/MuwMx/YumaPlayer.git /tmp/yuma-player
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          rsync -a --exclude='.git/' /tmp/yuma-player/ ./
+          rsync -a --exclude='.git/' --exclude='.github/' /tmp/yuma-player/ ./
           cp /tmp/lucky-preserve/MIGRATION_PLAN.md .
           mkdir -p .github/workflows
           cp /tmp/lucky-preserve/.github/workflows/import-yuma-foundation.yml .github/workflows/
