@@ -1,1 +1,2 @@
 Build verification trigger updated: Android SDK setup uses runner-provided SDK.
+Build retry after restoring missing upstream core sources: 2026-12-28T16:00:00+05:30
