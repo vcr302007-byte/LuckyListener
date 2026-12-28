@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
                                         database.libraryDao().addHistory(
                                             ListeningHistoryEntity(mediaId = track.id, title = track.title, artist = track.artist)
                                         )
-                                        recentHistory = database.libraryDao().getRecentHistory(8)
+                                        recentHistory = database.libraryDao().getRecentHistory(100)
                                     }
                                 }
                             }
