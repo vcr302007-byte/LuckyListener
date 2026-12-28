@@ -100,7 +100,11 @@ class MainActivity : ComponentActivity() {
         favourites = getSharedPreferences("lucky_listener", MODE_PRIVATE)
             .getStringSet("favourites", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
         lifecycleScope.launch {
-            favourites = database.libraryDao().getTracks().filter { it.isFavourite }.map { it.mediaId }.toSet()
+            val databaseFavourites = database.libraryDao().getTracks()
+                .filter { it.isFavourite }
+                .map { it.mediaId }
+                .toSet()
+            favourites = favourites + databaseFavourites
             playlists = database.libraryDao().getPlaylists()
             recentHistory = database.libraryDao().getRecentHistory(100)
         }
