@@ -222,6 +222,8 @@ private fun LuckyListenerScreen(
     permissionGranted: Boolean,
     searchQuery: String,
     favourites: Set<Long>,
+    playbackController: MediaController?,
+    onSeek: (Long) -> Unit,
     onSearchChanged: (String) -> Unit,
     onToggleFavourite: (LocalTrack) -> Unit,
     onRequestPermission: () -> Unit,
@@ -230,7 +232,16 @@ private fun LuckyListenerScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit
 ) {
-    var playbackPosition by remember { mutableLongStateOf(0L) }\n    var playbackDuration by remember { mutableLongStateOf(0L) }\n    LaunchedEffect(playbackController, selectedTrack) {\n        while (true) {\n            playbackPosition = playbackController?.currentPosition?.coerceAtLeast(0L) ?: 0L\n            playbackDuration = playbackController?.duration?.takeIf { it > 0L } ?: 0L\n            delay(500)\n        }\n    }\n    val filteredTracks = tracks.filter {
+    var playbackPosition by remember { mutableLongStateOf(0L) }
+    var playbackDuration by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(playbackController, selectedTrack) {
+        while (true) {
+            playbackPosition = playbackController?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            playbackDuration = playbackController?.duration?.takeIf { it > 0L } ?: 0L
+            delay(500)
+        }
+    }
+    val filteredTracks = tracks.filter {
         it.title.contains(searchQuery, ignoreCase = true) ||
             it.artist.contains(searchQuery, ignoreCase = true)
     }
