@@ -129,6 +129,9 @@ class MainActivity : ComponentActivity() {
                         onCreatePlaylist = { createPlaylist(it) },
                         onAddCurrentToPlaylist = { addCurrentToPlaylist(it) },
                         onSelectPlaylist = { selectPlaylist(it) },
+                        onPlayPlaylist = { playPlaylist(it) },
+                        onRenamePlaylist = { playlistId, name -> renamePlaylist(playlistId, name) },
+                        onDeletePlaylist = { deletePlaylist(it) },
                         onRemovePlaylistTrack = { playlistId, mediaId -> removePlaylistTrack(playlistId, mediaId) }
                     )
                 }
@@ -148,7 +151,17 @@ class MainActivity : ComponentActivity() {
                         controller.addListener(object : androidx.media3.common.Player.Listener {
                             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
                             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                                selectedTrack = tracks.getOrNull(controller.currentMediaItemIndex)
+                                val uri = mediaItem?.localConfiguration?.uri?.toString()
+                                val track = tracks.firstOrNull { it.uri.toString() == uri }
+                                selectedTrack = track
+                                if (track != null && reason != androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                                    lifecycleScope.launch {
+                                        database.libraryDao().addHistory(
+                                            ListeningHistoryEntity(mediaId = track.id, title = track.title, artist = track.artist)
+                                        )
+                                        recentHistory = database.libraryDao().getRecentHistory(8)
+                                    }
+                                }
                             }
                         })
                         selectedTrack?.let { playTrack(it) }
@@ -208,9 +221,6 @@ class MainActivity : ComponentActivity() {
 
     private fun playTrack(track: LocalTrack) {
         selectedTrack = track
-        lifecycleScope.launch {
-            database.libraryDao().addHistory(ListeningHistoryEntity(mediaId = track.id, title = track.title, artist = track.artist))
-        }
         val controller = player ?: return
         val index = tracks.indexOfFirst { it.id == track.id }
         if (index >= 0) {
@@ -248,6 +258,40 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             selectedPlaylistId = if (selectedPlaylistId == playlistId) null else playlistId
             selectedPlaylistTracks = selectedPlaylistId?.let { database.libraryDao().getPlaylistTracks(it) }.orEmpty()
+        }
+    }
+
+    private fun playPlaylist(playlistId: Long) {
+        lifecycleScope.launch {
+            val queue = database.libraryDao().getPlaylistTracks(playlistId)
+                .sortedBy { it.position }
+                .mapNotNull { item -> tracks.firstOrNull { it.id == item.mediaId } }
+            if (queue.isEmpty()) return@launch
+            val controller = player ?: return@launch
+            controller.setMediaItems(queue.map(::mediaItem), 0, 0L)
+            controller.prepare()
+            controller.play()
+        }
+    }
+
+    private fun renamePlaylist(playlistId: Long, name: String) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        lifecycleScope.launch {
+            database.libraryDao().renamePlaylist(playlistId, cleanName)
+            playlists = database.libraryDao().getPlaylists()
+        }
+    }
+
+    private fun deletePlaylist(playlistId: Long) {
+        lifecycleScope.launch {
+            database.libraryDao().deletePlaylistTracks(playlistId)
+            database.libraryDao().deletePlaylist(playlistId)
+            if (selectedPlaylistId == playlistId) {
+                selectedPlaylistId = null
+                selectedPlaylistTracks = emptyList()
+            }
+            playlists = database.libraryDao().getPlaylists()
         }
     }
 
@@ -294,6 +338,9 @@ private fun LuckyListenerScreen(
     selectedPlaylistId: Long?,
     selectedPlaylistTracks: List<PlaylistTrackEntity>,
     onSelectPlaylist: (Long) -> Unit,
+    onPlayPlaylist: (Long) -> Unit,
+    onRenamePlaylist: (Long, String) -> Unit,
+    onDeletePlaylist: (Long) -> Unit,
     onRemovePlaylistTrack: (Long, Long) -> Unit,
     playbackController: MediaController?,
     onSeek: (Long) -> Unit,
@@ -308,6 +355,7 @@ private fun LuckyListenerScreen(
     onPrevious: () -> Unit
 ) {
     var playlistName by remember { mutableStateOf("") }
+    var renameValue by remember { mutableStateOf("") }
     var playbackPosition by remember { mutableLongStateOf(0L) }
     var playbackDuration by remember { mutableLongStateOf(0L) }
     LaunchedEffect(playbackController, selectedTrack) {
@@ -335,9 +383,15 @@ private fun LuckyListenerScreen(
                 TextButton(onClick = { onSelectPlaylist(playlist.playlistId) }, modifier = Modifier.weight(1f)) {
                     Text(if (selectedPlaylistId == playlist.playlistId) "▾ ${playlist.name}" else "▸ ${playlist.name}", color = Color.White)
                 }
-                Button(onClick = { onAddCurrentToPlaylist(playlist.playlistId) }, enabled = selectedTrack != null) { Text("Add current") }
+                Button(onClick = { onPlayPlaylist(playlist.playlistId) }) { Text("Play") }
+                Button(onClick = { onAddCurrentToPlaylist(playlist.playlistId) }, enabled = selectedTrack != null) { Text("Add") }
+                TextButton(onClick = { onDeletePlaylist(playlist.playlistId) }) { Text("Delete") }
             }
             if (selectedPlaylistId == playlist.playlistId) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = renameValue, onValueChange = { renameValue = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Rename playlist") })
+                    TextButton(onClick = { onRenamePlaylist(playlist.playlistId, renameValue); renameValue = "" }, enabled = renameValue.isNotBlank()) { Text("Save") }
+                }
                 val playlistItems = selectedPlaylistTracks.mapNotNull { item -> tracks.firstOrNull { it.id == item.mediaId } }
                 if (playlistItems.isEmpty()) {
                     Text("This playlist is empty.", color = Color(0xFFAAA9A4), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
