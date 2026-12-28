@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
     private fun playTrack(track: LocalTrack) {
         selectedTrack = track
         lifecycleScope.launch {
-            database.libraryDao().addHistory(ListeningHistoryEntity(track.id, track.title, track.artist))
+            database.libraryDao().addHistory(ListeningHistoryEntity(mediaId = track.id, title = track.title, artist = track.artist))
         }
         val controller = player ?: return
         val index = tracks.indexOfFirst { it.id == track.id }
