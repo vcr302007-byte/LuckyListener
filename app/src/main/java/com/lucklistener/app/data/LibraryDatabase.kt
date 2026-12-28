@@ -64,6 +64,15 @@ interface LibraryDao {
     @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
     suspend fun getPlaylists(): List<PlaylistEntity>
 
+    @Query("UPDATE playlists SET name = :name WHERE playlistId = :playlistId")
+    suspend fun renamePlaylist(playlistId: Long, name: String)
+
+    @Query("DELETE FROM playlists WHERE playlistId = :playlistId")
+    suspend fun deletePlaylist(playlistId: Long)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun deletePlaylistTracks(playlistId: Long)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addTrackToPlaylist(track: PlaylistTrackEntity)
 
