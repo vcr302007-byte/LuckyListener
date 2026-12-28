@@ -59,6 +59,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.lifecycle.lifecycleScope
+import com.lucklistener.app.data.LibraryDatabase
+import com.lucklistener.app.data.LibraryTrackEntity
+import com.lucklistener.app.data.ListeningHistoryEntity
+import kotlinx.coroutines.launch
 import com.google.common.util.concurrent.ListenableFuture
 
 private data class LocalTrack(val id: Long, val title: String, val artist: String, val uri: Uri)
@@ -72,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private var permissionGranted by mutableStateOf(false)
     private var searchQuery by mutableStateOf("")
     private var favourites by mutableStateOf<Set<Long>>(emptySet())
+    private val database by lazy { LibraryDatabase.getInstance(this) }
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionGranted = granted
@@ -82,7 +88,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         connectPlaybackService()
         favourites = getSharedPreferences("lucky_listener", MODE_PRIVATE)
-            .getStringSet("favourites", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+            .getStringSet("favourites", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+        lifecycleScope.launch {
+            favourites = database.libraryDao().getTracks().filter { it.isFavourite }.map { it.mediaId }.toSet()
+        }
         permissionGranted = hasAudioPermission()
         if (permissionGranted) loadTracks()
         setContent {
@@ -162,6 +171,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         tracks = result
+        lifecycleScope.launch {
+            val favouriteIds = favourites
+            database.libraryDao().upsertTracks(result.map { track ->
+                LibraryTrackEntity(track.id, track.title, track.artist, track.uri.toString(), isFavourite = track.id in favouriteIds)
+            })
+        }
     }
 
     private fun mediaItem(track: LocalTrack): MediaItem = MediaItem.Builder()
@@ -176,6 +191,9 @@ class MainActivity : ComponentActivity() {
 
     private fun playTrack(track: LocalTrack) {
         selectedTrack = track
+        lifecycleScope.launch {
+            database.libraryDao().addHistory(ListeningHistoryEntity(track.id, track.title, track.artist))
+        }
         val controller = player ?: return
         val index = tracks.indexOfFirst { it.id == track.id }
         if (index >= 0) {
@@ -189,6 +207,7 @@ class MainActivity : ComponentActivity() {
         favourites = if (track.id in favourites) favourites - track.id else favourites + track.id
         getSharedPreferences("lucky_listener", MODE_PRIVATE).edit()
             .putStringSet("favourites", favourites.map { it.toString() }.toSet()).apply()
+        lifecycleScope.launch { database.libraryDao().setFavourite(track.id, track.id in favourites) }
     }
 
     private fun togglePlayback() {
