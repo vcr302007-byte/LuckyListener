@@ -342,6 +342,13 @@ private fun LuckyListenerScreen(
                     Text("NOW PLAYING", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelSmall)
                     Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(track.artist, color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)
+                    Slider(
+                        value = if (playbackDuration > 0L) playbackPosition.coerceAtMost(playbackDuration).toFloat() else 0f,
+                        onValueChange = { onSeek(it.toLong()) },
+                        valueRange = 0f..playbackDuration.coerceAtLeast(1L).toFloat(),
+                        enabled = playbackDuration > 0L
+                    )
+                    Text("${formatTime(playbackPosition)} / ${formatTime(playbackDuration)}", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.labelSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = Color.White) }
                         IconButton(onClick = onTogglePlayback) {
@@ -353,4 +360,9 @@ private fun LuckyListenerScreen(
             }
         }
     }
+}
+
+private fun formatTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L)
+    return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
