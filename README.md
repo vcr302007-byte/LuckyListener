@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/yuma_logo.png" width="240" height="240" alt="YumaPlayer Icon" style="border-radius: 28px; box-shadow: 0 8px 24px rgba(0,0,0,0.3);" />
+<img src="assets/yuma_logo.png" width="240" height="240" alt="LuckyListener icon" style="border-radius: 28px; box-shadow: 0 8px 24px rgba(0,0,0,0.3);" />
 
-  <h1>YumaPlayer (Yuma)</h1>
+  <h1>LuckyListener</h1>
 
   <p>
     <strong>An open-source Android music player combining YouTube Music, Spotify discovery, lossless FLAC playback, and smart automix.</strong>
@@ -34,7 +34,7 @@
 
 ## 🌟 About
 
-YumaPlayer started as a heavy rework of ArchiveTune, picking up ideas along the way from Metrolist, SimpMusic, PixelPlayer, Meld, and Stash. It puts your YouTube Music library, Spotify recommendations, lossless FLAC streams, and local files in one Android app.
+LuckyListener is an independent Android music app built on the open-source YumaPlayer foundation. It brings online music discovery and streaming together with local music playback, playlists, queue management, and listening history.\n\nYour next favourite song is waiting.
 
 There are no ads, no subscriptions, and no analytics SDKs. Credentials stay on your device. Discord Rich Presence is enabled by default, and optional features like Together, Last.fm, and ListenBrainz only talk to external servers when you turn them on. Details are in [PRIVACY.md](PRIVACY.md).
 
