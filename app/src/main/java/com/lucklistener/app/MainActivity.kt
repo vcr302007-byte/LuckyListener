@@ -80,6 +80,8 @@ class MainActivity : ComponentActivity() {
     private var searchQuery by mutableStateOf("")
     private var favourites by mutableStateOf<Set<Long>>(emptySet())
     private var playlists by mutableStateOf<List<PlaylistEntity>>(emptyList())
+    private var selectedPlaylistId by mutableStateOf<Long?>(null)
+    private var selectedPlaylistTracks by mutableStateOf<List<PlaylistTrackEntity>>(emptyList())
     private var recentHistory by mutableStateOf<List<ListeningHistoryEntity>>(emptyList())
     private val database by lazy { LibraryDatabase.getInstance(this) }
 
@@ -122,7 +124,9 @@ class MainActivity : ComponentActivity() {
                         onPrevious = { skipPrevious() },
                         onSeek = { player?.seekTo(it) },
                         onCreatePlaylist = { createPlaylist(it) },
-                        onAddCurrentToPlaylist = { addCurrentToPlaylist(it) }
+                        onAddCurrentToPlaylist = { addCurrentToPlaylist(it) },
+                        onSelectPlaylist = { selectPlaylist(it) },
+                        onRemovePlaylistTrack = { playlistId, mediaId -> removePlaylistTrack(playlistId, mediaId) }
                     )
                 }
             }
@@ -233,6 +237,21 @@ class MainActivity : ComponentActivity() {
         val track = selectedTrack ?: return
         lifecycleScope.launch {
             database.libraryDao().addTrackToPlaylist(PlaylistTrackEntity(playlistId, track.id, 0))
+            if (selectedPlaylistId == playlistId) selectedPlaylistTracks = database.libraryDao().getPlaylistTracks(playlistId)
+        }
+    }
+
+    private fun selectPlaylist(playlistId: Long) {
+        lifecycleScope.launch {
+            selectedPlaylistId = if (selectedPlaylistId == playlistId) null else playlistId
+            selectedPlaylistTracks = selectedPlaylistId?.let { database.libraryDao().getPlaylistTracks(it) }.orEmpty()
+        }
+    }
+
+    private fun removePlaylistTrack(playlistId: Long, mediaId: Long) {
+        lifecycleScope.launch {
+            database.libraryDao().removeTrackFromPlaylist(playlistId, mediaId)
+            if (selectedPlaylistId == playlistId) selectedPlaylistTracks = database.libraryDao().getPlaylistTracks(playlistId)
         }
     }
 
@@ -268,7 +287,11 @@ private fun LuckyListenerScreen(
     searchQuery: String,
     favourites: Set<Long>,
     playlists: List<PlaylistEntity>,
-    recentHistory: List<ListeningHistoryEntity>,
+    recentHistory: ListeningHistoryEntity>,
+    selectedPlaylistId: Long?,
+    selectedPlaylistTracks: List<PlaylistTrackEntity>,
+    onSelectPlaylist: (Long) -> Unit,
+    onRemovePlaylistTrack: (Long, Long) -> Unit,
     playbackController: MediaController?,
     onSeek: (Long) -> Unit,
     onCreatePlaylist: (String) -> Unit,
@@ -306,9 +329,23 @@ private fun LuckyListenerScreen(
         }
         playlists.forEach { playlist ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(playlist.name, color = Color.White, modifier = Modifier.weight(1f))
-                Text("${playlist.playlistId}", color = Color(0xFFAAA9A4), style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = { onSelectPlaylist(playlist.playlistId) }, modifier = Modifier.weight(1f)) {
+                    Text(if (selectedPlaylistId == playlist.playlistId) "▾ ${playlist.name}" else "▸ ${playlist.name}", color = Color.White)
+                }
                 Button(onClick = { onAddCurrentToPlaylist(playlist.playlistId) }, enabled = selectedTrack != null) { Text("Add current") }
+            }
+            if (selectedPlaylistId == playlist.playlistId) {
+                val playlistItems = selectedPlaylistTracks.mapNotNull { item -> tracks.firstOrNull { it.id == item.mediaId } }
+                if (playlistItems.isEmpty()) {
+                    Text("This playlist is empty.", color = Color(0xFFAAA9A4), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
+                } else {
+                    playlistItems.forEach { item ->
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.title, color = Color(0xFFDDDDD8), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            TextButton(onClick = { onRemovePlaylistTrack(playlist.playlistId, item.id) }) { Text("Remove") }
+                        }
+                    }
+                }
             }
         }
         when {
