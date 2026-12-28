@@ -267,8 +267,12 @@ private fun LuckyListenerScreen(
     permissionGranted: Boolean,
     searchQuery: String,
     favourites: Set<Long>,
+    playlists: List<PlaylistEntity>,
+    recentHistory: List<ListeningHistoryEntity>,
     playbackController: MediaController?,
-    onSeek: (Long) -> Unit,\n    onCreatePlaylist: (String) -> Unit,\n    onAddCurrentToPlaylist: (Long) -> Unit,
+    onSeek: (Long) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onAddCurrentToPlaylist: (Long) -> Unit,
     onSearchChanged: (String) -> Unit,
     onToggleFavourite: (LocalTrack) -> Unit,
     onRequestPermission: () -> Unit,
@@ -277,7 +281,8 @@ private fun LuckyListenerScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit
 ) {
-    var playlistName by remember { mutableStateOf("") }\n    var playbackPosition by remember { mutableLongStateOf(0L) }
+    var playlistName by remember { mutableStateOf("") }
+    var playbackPosition by remember { mutableLongStateOf(0L) }
     var playbackDuration by remember { mutableLongStateOf(0L) }
     LaunchedEffect(playbackController, selectedTrack) {
         while (true) {
@@ -294,7 +299,18 @@ private fun LuckyListenerScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp)) {
         Text("LuckyListener", color = Color(0xFFF5F2EA), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Your next favourite song is waiting.", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 24.dp))
-        Text("YOUR LIBRARY", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)\n        Row(verticalAlignment = Alignment.CenterVertically) {\n            OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("New playlist") })\n            Button(onClick = { onCreatePlaylist(playlistName); playlistName = "" }, enabled = playlistName.isNotBlank(), modifier = Modifier.padding(start = 8.dp)) { Text("Create") }\n        }\n        playlists.forEach { playlist ->\n            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {\n                Text(playlist.name, color = Color.White, modifier = Modifier.weight(1f))\n                Text("${playlist.playlistId}", color = Color(0xFFAAA9A4), style = MaterialTheme.typography.labelSmall)\n                Button(onClick = { onAddCurrentToPlaylist(playlist.playlistId) }, enabled = selectedTrack != null) { Text("Add current") }\n            }\n        }
+        Text("YOUR LIBRARY", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("New playlist") })
+            Button(onClick = { onCreatePlaylist(playlistName); playlistName = "" }, enabled = playlistName.isNotBlank(), modifier = Modifier.padding(start = 8.dp)) { Text("Create") }
+        }
+        playlists.forEach { playlist ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(playlist.name, color = Color.White, modifier = Modifier.weight(1f))
+                Text("${playlist.playlistId}", color = Color(0xFFAAA9A4), style = MaterialTheme.typography.labelSmall)
+                Button(onClick = { onAddCurrentToPlaylist(playlist.playlistId) }, enabled = selectedTrack != null) { Text("Add current") }
+            }
+        }
         when {
             !permissionGranted -> {
                 Spacer(Modifier.padding(top = 20.dp))
@@ -336,7 +352,13 @@ private fun LuckyListenerScreen(
                 }
             }
         }
-        if (recentHistory.isNotEmpty()) {\n            Text("RECENTLY PLAYED", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))\n            recentHistory.take(4).forEach { entry ->\n                Text("${entry.title} · ${entry.artist}", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)\n            }\n        }\n        selectedTrack?.let { track ->
+        if (recentHistory.isNotEmpty()) {
+            Text("RECENTLY PLAYED", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+            recentHistory.take(4).forEach { entry ->
+                Text("${entry.title} · ${entry.artist}", color = Color(0xFFB8B5AD), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        selectedTrack?.let { track ->
             Card(Modifier.fillMaxWidth().padding(top = 14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292D28))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text("NOW PLAYING", color = Color(0xFFB8C6A2), style = MaterialTheme.typography.labelSmall)
